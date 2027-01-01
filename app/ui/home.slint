@@ -1,0 +1,545 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Icon, Label, Note, Heading, Button, ButtonKind, Tool, Field, Toggle, Segments, Pressable, Spinner } from "controls.slint";
+import { App, DeviceCard, Page, FoundRow } from "state.slint";
+
+component NavItem inherits Pressable {
+    in property <image> icon;
+    in property <bool> current;
+    height: 38px;
+    border-radius: Theme.r;
+    checkable: true;
+    checked: current;
+    background: current ? Theme.accent-wash : self.hovered ? Theme.hover : transparent;
+    animate background { duration: Theme.quick; }
+    HorizontalLayout {
+        padding-left: App.compact ? 10px : 12px;
+        spacing: 11px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; colorize: root.current ? Theme.accent-text : Theme.soft; }
+        }
+        if !App.compact: Text {
+            text: root.label;
+            color: root.current ? Theme.text : Theme.soft;
+            font-size: 14px;
+            font-weight: root.current ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Rail inherits Rectangle {
+    width: App.compact ? 66px : 212px;
+    background: Theme.rail;
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 18px;
+        spacing: 4px;
+        HorizontalLayout {
+            padding-left: App.compact ? 4px : 6px;
+            padding-bottom: 20px;
+            spacing: 11px;
+            Image { source: @image-url("logo.svg"); width: 30px; height: 30px; }
+            if !App.compact: Text {
+                text: "D-VNC";
+                color: Theme.text;
+                font-family: Theme.display;
+                font-size: 18px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+        NavItem {
+            label: "Devices";
+            icon: Icons.monitor;
+            current: App.page == Page.devices || App.page == Page.files;
+            clicked => { App.page = Page.devices; App.refresh-devices(); }
+        }
+        NavItem {
+            label: "Activity";
+            icon: Icons.history;
+            current: App.page == Page.activity;
+            clicked => { App.page = Page.activity; }
+        }
+        NavItem {
+            label: "Agents";
+            icon: Icons.bot;
+            current: App.page == Page.agents;
+            clicked => { App.page = Page.agents; }
+        }
+        NavItem {
+            label: "Settings";
+            icon: Icons.settings;
+            current: App.page == Page.settings;
+            clicked => { App.page = Page.settings; }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}
+
+component Status inherits HorizontalLayout {
+    in property <int> state;
+    in property <string> text;
+    in property <bool> connected;
+    property <color> ink: connected ? Theme.accent-text : state == 1 ? Theme.good : Theme.faint;
+    spacing: 7px;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: root.state == 1 || root.connected ? root.ink : transparent;
+            border-width: root.state == 1 || root.connected ? 0px : 2px;
+            border-color: root.ink;
+        }
+    }
+    Text { text: root.text; color: root.ink; font-size: 13px; vertical-alignment: center; }
+}
+
+component Preview inherits Rectangle {
+    in property <DeviceCard> device;
+    in property <length> mark: 44px;
+    clip: true;
+    background: Theme.dark ? @linear-gradient(150deg, #2c2430 0%, #1f1a22 60%, #33202a 100%)
+        : @linear-gradient(150deg, #ece4e9 0%, #f4eef1 60%, #f6dfe7 100%);
+    if device.has-preview: Image {
+        width: 100%;
+        height: 100%;
+        source: root.device.preview;
+        image-fit: cover;
+        vertical-alignment: top;
+    }
+    if !device.has-preview: Icon {
+        size: root.mark;
+        source: Icons.monitor;
+        colorize: Theme.faint;
+    }
+}
+
+component Hero inherits Rectangle {
+    in property <DeviceCard> device;
+    border-radius: Theme.r-large;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    height: 318px;
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 26px;
+        shot := Pressable {
+            label: (root.device.connected ? "Return to " : "Connect to ") + root.device.name;
+            width: min(root.width * (App.compact ? 0.42 : 0.58), 530px);
+            border-radius: Theme.r-large - 6px;
+            ring-radius: Theme.r-large - 6px;
+            clicked => { App.connect(root.device.id); }
+            Preview { device: root.device; border-radius: Theme.r-large - 6px; }
+            Rectangle {
+                border-radius: Theme.r-large - 6px;
+                background: #00000055;
+                opacity: shot.hovered ? 1 : 0;
+                animate opacity { duration: Theme.quick; }
+                Rectangle {
+                    width: 58px;
+                    height: 58px;
+                    border-radius: 29px;
+                    background: Theme.accent;
+                    Icon { size: 24px; source: Icons.maximize; colorize: white; }
+                }
+            }
+        }
+        VerticalLayout {
+            padding-top: 16px;
+            padding-right: 16px;
+            padding-bottom: 12px;
+            horizontal-stretch: 1;
+            Status {
+                state: root.device.state;
+                text: root.device.status;
+                connected: root.device.connected;
+            }
+            Rectangle { height: 10px; }
+            Text {
+                text: root.device.name;
+                color: Theme.text;
+                font-family: Theme.display;
+                font-size: 30px;
+                font-weight: 700;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 80px;
+            }
+            Rectangle { height: 6px; }
+            Text { text: root.device.address; color: Theme.soft; font-size: 14px; overflow: elide; }
+            Rectangle { height: 4px; }
+            Text { text: root.device.last-used; color: Theme.faint; font-size: 13px; overflow: elide; }
+            Rectangle { vertical-stretch: 1; }
+            Button {
+                kind: ButtonKind.primary;
+                height: 44px;
+                text: root.device.connected ? "Return to screen" : "Connect";
+                clicked => { App.connect(root.device.id); }
+            }
+            Rectangle { height: 10px; }
+            HorizontalLayout {
+                spacing: 8px;
+                Button { text: "Files"; icon: Icons.folder; horizontal-stretch: 1; clicked => { App.open-files(root.device.id); } }
+                Button { text: "Terminal"; icon: Icons.terminal; horizontal-stretch: 1; clicked => { App.open-terminal(root.device.id); } }
+                Tool { tip-above: true; icon: Icons.edit; label: "Edit"; background: self.hovered ? Theme.hover : Theme.raised; clicked => { App.edit-device(root.device.id); } }
+            }
+        }
+    }
+}
+
+component SmallCard inherits Pressable {
+    in property <DeviceCard> device;
+    label: "Connect to " + device.name;
+    border-radius: Theme.r + 3px;
+    ring-radius: Theme.r + 3px;
+    background: self.hovered ? Theme.raised : Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    height: 84px;
+    animate background { duration: Theme.quick; }
+    clicked => { App.connect(device.id); }
+    HorizontalLayout {
+        padding: 9px;
+        spacing: 14px;
+        Preview { device: root.device; width: 106px; border-radius: Theme.r - 2px; mark: 24px; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.device.name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+            Text { text: root.device.address; color: Theme.faint; font-size: 12px; overflow: elide; }
+            Status { state: root.device.state; text: root.device.status; connected: root.device.connected; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Tool { icon: Icons.edit; label: "Edit"; tip: ""; clicked => { App.edit-device(root.device.id); } }
+        }
+    }
+}
+
+component FoundItem inherits Rectangle {
+    in property <FoundRow> found;
+    height: 60px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Icon { size: 20px; source: root.found.raspberry ? Icons.cpu : Icons.monitor; colorize: root.found.raspberry ? Theme.accent-text : Theme.soft; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.found.name != "" ? root.found.name : root.found.raspberry ? "Raspberry Pi" : "VNC server";
+                color: Theme.text;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.found.address + (root.found.vnc ? "" : root.found.ssh ? "  ·  VNC is off, SSH is on" : "  ·  VNC is off");
+                color: Theme.faint;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.found.saved: Label { text: "Saved"; color: Theme.faint; }
+            if !root.found.saved: Button {
+                text: "Add";
+                icon: Icons.plus;
+                clicked => { App.add-device(root.found.name, root.found.address); }
+            }
+        }
+    }
+}
+
+export component PageFrame inherits Rectangle {
+    in property <string> title;
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        content-width: self.visible-width;
+        content-height: body.preferred-height;
+        body := HorizontalLayout {
+            width: parent.visible-width;
+            alignment: center;
+            VerticalLayout {
+                width: min(920px, root.width);
+                padding-left: 32px;
+                padding-right: 32px;
+                padding-top: 26px;
+                padding-bottom: 32px;
+                @children
+            }
+        }
+    }
+}
+
+export component DevicesPage inherits PageFrame {
+    HorizontalLayout {
+        spacing: 10px;
+        padding-bottom: 20px;
+        Heading { text: "Devices"; font-size: 26px; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        quick := Field {
+            width: App.compact ? 220px : 260px;
+            placeholder: "Connect to an address";
+            icon: Icons.search;
+            error: App.address-error;
+            edited => { App.address-error = ""; }
+            accepted => { App.connect-address(self.text); }
+        }
+        VerticalLayout {
+            alignment: start;
+            padding-top: 1px;
+            HorizontalLayout {
+                spacing: 8px;
+                if App.devices.length > 0: Button {
+                    text: App.scanning ? "Looking…" : "Find";
+                    icon: Icons.radar;
+                    enabled: !App.scanning;
+                    clicked => { App.scan(); }
+                }
+                Button { text: "Add"; icon: Icons.plus; clicked => { App.add-device("", ""); } }
+            }
+        }
+    }
+
+    if App.devices.length == 0: Rectangle {
+        height: 350px;
+        border-radius: Theme.r-large;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        HorizontalLayout {
+            padding: 44px;
+            spacing: 40px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: "Let's find your Raspberry Pi";
+                    color: Theme.text;
+                    font-family: Theme.display;
+                    font-size: 30px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 12px; }
+                Note {
+                    text: "D-VNC looks through your home network for it. The Pi needs to be switched on and connected to the same network as this computer.";
+                    font-size: 14px;
+                }
+                Rectangle { height: 26px; }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    Button {
+                        kind: ButtonKind.primary;
+                        height: 44px;
+                        text: App.scanning ? "Looking…" : "Find my Pi";
+                        icon: Icons.radar;
+                        enabled: !App.scanning;
+                        clicked => { App.scan(); }
+                    }
+                    Button { height: 44px; kind: ButtonKind.quiet; text: "Enter its address"; clicked => { App.add-device("", ""); } }
+                }
+            }
+            if !App.compact: Rectangle {
+                width: 220px;
+                for ring[i] in [1.0, 0.68, 0.36]: Rectangle {
+                    width: 210px * ring;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    border-width: 1.5px;
+                    border-color: Theme.accent-text;
+                    opacity: App.scanning ? 0.25 + 0.55 * abs(sin(animation-tick() / 900ms * 180deg + i * 50deg)) : 0.16 + i * 0.1;
+                }
+                Image { source: @image-url("logo.svg"); width: 52px; height: 52px; }
+            }
+        }
+    }
+
+    if App.devices.length > 0: Hero { device: App.devices[0]; }
+
+    if App.devices.length > 1: VerticalLayout {
+        padding-top: 14px;
+        spacing: 10px;
+        for device[i] in App.devices: VerticalLayout {
+            if i > 0: SmallCard { device: device; }
+        }
+    }
+
+    if App.scanning || App.scanned: VerticalLayout {
+        padding-top: 30px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Heading { text: "On your network"; font-size: 17px; vertical-alignment: center; }
+            if App.scanning: VerticalLayout { alignment: center; Spinner { size: 15px; } }
+        }
+        if App.found.length == 0: Note {
+            text: App.scanning ? "Checking every address near this computer." : "Nothing answered. Check that the Pi is on and on this network, then try again. You can also add it by its address.";
+        }
+        if App.found.length > 0: Rectangle {
+            border-radius: Theme.r + 3px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                for row[i] in App.found: VerticalLayout {
+                    if i > 0: Rectangle { height: 1px; background: Theme.line; }
+                    FoundItem { found: row; }
+                }
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+export component ActivityPage inherits PageFrame {
+    HorizontalLayout {
+        padding-bottom: 20px;
+        Heading { text: "Activity"; font-size: 26px; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        if App.visits.length > 0: Button { text: "Clear"; kind: ButtonKind.quiet; clicked => { App.clear-visits(); } }
+    }
+    if App.visits.length == 0: Note { text: "Your sessions will be listed here, with when they started and how long they lasted. The list stays on this computer."; }
+    if App.visits.length > 0: Rectangle {
+        border-radius: Theme.r + 3px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        VerticalLayout {
+            for row[i] in App.visits: VerticalLayout {
+                if i > 0: Rectangle { height: 1px; background: Theme.line; }
+                HorizontalLayout {
+                    padding: 14px;
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    spacing: 16px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: row.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                        if row.problem != "": Text { text: row.problem; color: Theme.bad; font-size: 12px; wrap: word-wrap; }
+                    }
+                    Label { text: row.when; color: Theme.soft; }
+                    Label { text: row.length; color: Theme.faint; width: 90px; horizontal-alignment: right; }
+                }
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+export component Group inherits VerticalLayout {
+    in property <string> title;
+    padding-bottom: 26px;
+    spacing: 8px;
+    Heading { text: root.title; font-size: 16px; }
+    Rectangle {
+        border-radius: Theme.r + 3px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        VerticalLayout {
+            padding: 8px;
+            padding-left: 18px;
+            padding-right: 18px;
+            @children
+        }
+    }
+}
+
+export component SettingsPage inherits PageFrame {
+    HorizontalLayout { padding-bottom: 20px; Heading { text: "Settings"; font-size: 26px; } }
+    Group {
+        title: "Appearance";
+        HorizontalLayout {
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 20px;
+            Text { text: "Theme"; color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
+            Segments {
+                width: 270px;
+                label: "Theme";
+                options: ["Windows", "Light", "Dark"];
+                current <=> App.theme;
+                picked => { App.settings-changed(); }
+            }
+        }
+        Toggle {
+            title: "Show a picture of each device";
+            detail: "Keeps the last screen you saw on this computer, so you can recognise a device at a glance.";
+            checked <=> App.previews;
+            toggled(on) => { App.settings-changed(); if (!on) { App.clear-previews(); } }
+        }
+    }
+    Group {
+        title: "Security";
+        Toggle {
+            title: "Ask for Windows Hello before connecting";
+            detail: App.hello-available ? "Your face, fingerprint or PIN unlocks a saved password." : "Set up Windows Hello in Windows Settings to use this.";
+            enabled: App.hello-available;
+            checked <=> App.hello;
+            toggled => { App.settings-changed(); }
+        }
+        Toggle {
+            title: "Share the clipboard";
+            detail: "Copy on one side, paste on the other. Turn this off if you copy passwords you don't want the Pi to see.";
+            checked <=> App.share-clipboard;
+            toggled => { App.settings-changed(); }
+        }
+    }
+    Group {
+        title: "During a session";
+        Toggle {
+            title: "Send Windows shortcuts to the Pi";
+            detail: "The Windows key, Alt+Tab and similar go to the Pi while its screen is active. Press F8 for D-VNC's own commands.";
+            checked <=> App.grab-keys;
+            toggled => { App.settings-changed(); }
+        }
+        Toggle {
+            title: "Reconnect by itself";
+            detail: "When the network drops or the Pi restarts, keep trying until it is back.";
+            checked <=> App.reconnect;
+            toggled => { App.settings-changed(); }
+        }
+        Toggle {
+            title: "Show connection speed";
+            checked <=> App.show-stats;
+            toggled => { App.settings-changed(); }
+        }
+    }
+    Group {
+        title: "Pictures and recordings";
+        HorizontalLayout {
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 8px;
+            Text { text: App.captures; color: Theme.soft; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Button { text: "Open"; clicked => { App.open-captures(); } }
+            Button { text: "Change"; clicked => { App.choose-captures(); } }
+        }
+    }
+    Note {
+        color: Theme.faint;
+        font-size: 12px;
+        text: "D-VNC " + App.version + ". Free software under the GNU GPL, built on TigerVNC. Passwords are kept in Windows Credential Manager.";
+    }
+    Rectangle { vertical-stretch: 1; }
+}

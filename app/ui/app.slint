@@ -1,0 +1,64 @@
+import { Palette } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { App, Page, Dialog, Panel, Phase } from "state.slint";
+import { Rail, DevicesPage, ActivityPage, SettingsPage } from "home.slint";
+import { AgentsPage, AgentPill } from "agents.slint";
+import { SessionPage } from "session.slint";
+import { FilesPage } from "files.slint";
+import { DeviceDialog, SignInDialog, AskDialog, PromptDialog, Toast } from "dialogs.slint";
+
+export { App, Theme }
+
+export component AppWindow inherits Window {
+    title: App.page == Page.session ? App.session-name + " - D-VNC" : "D-VNC";
+    icon: @image-url("logo.svg");
+    background: Theme.bg;
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 13px;
+    preferred-width: 1160px;
+    preferred-height: 760px;
+    min-width: 780px;
+    min-height: 520px;
+
+    property <bool> compact: self.width < 960px;
+    changed compact => { App.compact = compact; }
+    init => { App.compact = compact; }
+
+    public function use-dark(dark: bool) {
+        Theme.dark = dark;
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    property <bool> capturing: App.page == Page.session && App.phase == Phase.live
+        && App.panel == Panel.none && App.dialog == Dialog.none && !App.view-only;
+    changed capturing => { App.capture(capturing); }
+    property <Panel> panel: App.panel;
+    changed panel => { App.panel-opened(panel); }
+
+    if App.page != Page.session: HorizontalLayout {
+        Rail { }
+        if App.page == Page.devices: DevicesPage { horizontal-stretch: 1; }
+        if App.page == Page.activity: ActivityPage { horizontal-stretch: 1; }
+        if App.page == Page.agents: AgentsPage { horizontal-stretch: 1; }
+        if App.page == Page.settings: SettingsPage { horizontal-stretch: 1; }
+        if App.page == Page.files: FilesPage { horizontal-stretch: 1; }
+    }
+    if App.page == Page.session: SessionPage { }
+
+    if App.agent-doing != "": AgentPill { x: 16px; y: parent.height - self.height - 16px; }
+
+    if App.dialog == Dialog.device: DeviceDialog { }
+    if App.dialog == Dialog.sign-in: SignInDialog { }
+    if App.dialog == Dialog.identity: AskDialog { identity: true; }
+    if App.dialog == Dialog.confirm: AskDialog { }
+    if App.dialog == Dialog.prompt: PromptDialog { }
+
+    // Beside an open panel when there is room, else above its buttons
+    Toast {
+        property <length> panel: App.page != Page.session || App.panel == Panel.none || App.panel == Panel.commands ? 0px
+            : App.panel == Panel.files ? 472px : 362px;
+        property <bool> beside: panel == 0px || parent.width - panel >= self.width + 24px;
+        x: (parent.width - (beside ? panel : 0px) - self.width) / 2;
+        y: parent.height - self.height - (beside ? 24px : 84px);
+    }
+}

@@ -1,0 +1,551 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Icon, Label, Note, Heading, Button, ButtonKind, Tool, Field, Toggle, Segments, Pressable, Meter, Spinner } from "controls.slint";
+import { App, Phase, Panel, Page } from "state.slint";
+import { FilesView, SshGate } from "files.slint";
+
+component Divider inherits Rectangle {
+    width: 13px;
+    Rectangle { width: 1px; height: 20px; background: Theme.line; }
+}
+
+component PanelTool inherits Tool {
+    in property <Panel> opens;
+    active: App.panel == opens;
+    checkable: true;
+    checked: self.active;
+    clicked => { App.panel = App.panel == root.opens ? Panel.none : root.opens; }
+}
+
+component ToolRow inherits HorizontalLayout {
+    property <bool> live: App.phase == Phase.live;
+    spacing: 2px;
+    PanelTool { icon: Icons.sliders; label: "Picture and zoom"; opens: Panel.view; enabled: root.live; }
+    PanelTool { icon: Icons.keyboard; label: "Keys"; opens: Panel.keys; enabled: root.live; }
+    PanelTool { icon: Icons.folder; label: "Files"; opens: Panel.files; }
+    PanelTool { icon: Icons.activity; label: "Pi health and power"; opens: Panel.health; }
+    Divider { }
+    Tool { icon: Icons.camera; label: "Take a screenshot"; enabled: root.live; clicked => { App.screenshot(); } }
+    Tool {
+        icon: App.recording ? Icons.stop : Icons.record;
+        label: App.recording ? "Stop recording" : "Record the screen";
+        active: App.recording;
+        enabled: root.live;
+        clicked => { App.toggle-recording(); }
+    }
+    if App.recording: Text {
+        text: App.recording-time;
+        color: Theme.accent-text;
+        font-size: 12px;
+        font-weight: 600;
+        vertical-alignment: center;
+        width: 42px;
+    }
+    Divider { }
+    Tool {
+        icon: App.fullscreen ? Icons.minimize : Icons.maximize;
+        label: App.fullscreen ? "Leave full screen" : "Full screen";
+        enabled: root.live;
+        clicked => { App.toggle-fullscreen(); }
+    }
+    Tool { icon: Icons.unplug; label: "Disconnect"; clicked => { App.disconnect(); } }
+}
+
+component Identity inherits HorizontalLayout {
+    spacing: 9px;
+    Text {
+        text: App.session-name;
+        color: Theme.text;
+        font-size: 14px;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 0;
+    }
+    if App.phase == Phase.live: VerticalLayout {
+        alignment: center;
+        Tool {
+            width: 28px;
+            height: 28px;
+            icon: App.secure ? Icons.lock : Icons.lock-open;
+            ink: App.secure ? Theme.good : Theme.warn;
+            label: App.security;
+        }
+    }
+    Rectangle { horizontal-stretch: 1; }
+}
+
+component Canvas inherits Rectangle {
+    property <float> actual: 1phx / 1px;
+    property <float> fit: App.screen-width > 0px && App.screen-height > 0px ? min(root.width / App.screen-width, root.height / App.screen-height) : 1;
+    property <float> scale: App.zoom-mode == 0 ? fit : App.zoom-mode == 1 ? actual : actual * App.zoom;
+    property <length> shown-width: App.screen-width * scale;
+    property <length> shown-height: App.screen-height * scale;
+    // A screen larger than the window follows the pointer
+    property <length> left: shown-width <= root.width ? (root.width - shown-width) / 2
+        : -(shown-width - root.width) * clamp(touch.mouse-x / root.width, 0, 1);
+    property <length> top: shown-height <= root.height ? (root.height - shown-height) / 2
+        : -(shown-height - root.height) * clamp(touch.mouse-y / root.height, 0, 1);
+    function remote-x() -> length { return (touch.mouse-x - root.left) / root.scale; }
+    function remote-y() -> length { return (touch.mouse-y - root.top) / root.scale; }
+
+    background: #0b090c;
+    clip: true;
+    accessible-role: image;
+    accessible-label: "Screen of " + App.session-name;
+
+    Image {
+        x: root.left;
+        y: root.top;
+        width: root.shown-width;
+        height: root.shown-height;
+        // Reading the frame number is what makes a new frame repaint
+        source: App.frame >= 0 ? App.screen : App.screen;
+        visible: App.has-screen;
+        image-fit: fill;
+        image-rendering: root.scale == root.actual ? pixelated : smooth;
+        opacity: App.phase == Phase.live ? 1 : 0.35;
+        animate opacity { duration: Theme.settle; }
+    }
+    touch := TouchArea {
+        enabled: App.phase == Phase.live;
+        changed has-hover => { App.screen-hover(self.has-hover); }
+        pointer-event(e) => {
+            property-button = e.button == PointerEventButton.left ? 1
+                : e.button == PointerEventButton.right ? 2
+                : e.button == PointerEventButton.middle ? 3
+                : e.button == PointerEventButton.back ? 4
+                : e.button == PointerEventButton.forward ? 5 : 0;
+            if (e.kind == PointerEventKind.down) {
+                App.panel = Panel.none;
+                App.pointer(root.remote-x(), root.remote-y(), property-button);
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                App.pointer(root.remote-x(), root.remote-y(), 10 + property-button);
+            } else if (e.kind == PointerEventKind.move) {
+                App.pointer(root.remote-x(), root.remote-y(), 0);
+            }
+        }
+        property <int> property-button;
+        scroll-event(e) => {
+            App.wheel(root.remote-x(), root.remote-y(), e.delta-x / 1px, e.delta-y / 1px);
+            return accept;
+        }
+    }
+}
+
+component Curtain inherits Rectangle {
+    // Connecting, waiting to reconnect, or failed
+    background: App.has-screen ? #0b090c99 : Theme.bg;
+    TouchArea { }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: min(430px, root.width - 32px);
+                border-radius: Theme.r-large;
+                background: App.has-screen ? Theme.surface : transparent;
+                VerticalLayout {
+                    padding: 30px;
+                    spacing: 14px;
+                    HorizontalLayout {
+                        alignment: center;
+                        if App.phase != Phase.failed: Spinner { size: 34px; }
+                        if App.phase == Phase.failed: Rectangle {
+                            width: 52px;
+                            height: 52px;
+                            border-radius: 26px;
+                            background: Theme.bad-wash;
+                            Icon { size: 24px; source: Icons.warning; colorize: Theme.bad; }
+                        }
+                    }
+                    Heading {
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                        text: App.phase == Phase.failed ? App.failure
+                            : App.phase == Phase.waiting ? "Lost the connection" : App.session-name;
+                    }
+                    Note {
+                        horizontal-alignment: center;
+                        font-size: 14px;
+                        text: App.phase == Phase.failed ? App.failure-hint
+                            : App.phase == Phase.waiting ? (App.countdown > 0 ? "Trying again in " + App.countdown + " s" : "Trying again…")
+                            : App.step;
+                    }
+                    HorizontalLayout {
+                        padding-top: 8px;
+                        alignment: center;
+                        spacing: 10px;
+                        if App.phase == Phase.failed: Button { text: "Back to devices"; clicked => { App.disconnect(); } }
+                        if App.phase == Phase.failed && App.failure-fix != "": Button { text: "Try again"; clicked => { App.retry(); } }
+                        if App.phase == Phase.failed && App.failure-fix != "": Button { kind: ButtonKind.primary; text: App.failure-fix; clicked => { App.fix-failure(); } }
+                        if App.phase == Phase.failed && App.failure-fix == "": Button { kind: ButtonKind.primary; text: "Try again"; clicked => { App.retry(); } }
+                        if App.phase == Phase.waiting: Button { kind: ButtonKind.primary; text: "Try now"; clicked => { App.retry(); } }
+                        if App.phase != Phase.failed: Button { text: "Cancel"; clicked => { App.disconnect(); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component PanelCard inherits Rectangle {
+    in property <string> title;
+    property <bool> entered;
+    init => { entered = true; keys.focus(); }
+    opacity: entered ? 1 : 0;
+    animate opacity { duration: Theme.quick; }
+    background: Theme.surface;
+    border-radius: Theme.r-large - 2px;
+    border-width: 1px;
+    border-color: Theme.line;
+    drop-shadow-blur: 30px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow;
+    TouchArea { scroll-event(e) => { accept } }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { App.panel = Panel.none; }
+            return accept;
+        }
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            HorizontalLayout {
+                vertical-stretch: 0;
+                Heading { text: root.title; font-size: 17px; vertical-alignment: center; horizontal-stretch: 1; }
+                Tool { icon: Icons.close; label: "Close"; tip: ""; clicked => { App.panel = Panel.none; } }
+            }
+            @children
+        }
+    }
+}
+
+component Caption inherits Text {
+    color: Theme.faint;
+    font-size: 12px;
+    font-weight: 600;
+    vertical-stretch: 0;
+}
+
+component ViewPanel inherits PanelCard {
+    in property <length> room-width;
+    in property <length> room-height;
+    title: "Picture and zoom";
+    Caption { text: "Size"; }
+    Segments {
+        label: "Size";
+        options: ["Fit", "Actual", "150%", "200%"];
+        current: App.zoom-mode == 0 ? 0 : App.zoom-mode == 1 ? 1 : App.zoom == 1.5 ? 2 : 3;
+        picked(i) => {
+            App.zoom = i == 2 ? 1.5 : 2;
+            App.zoom-mode = min(i, 2);
+        }
+    }
+    Caption { text: "Quality"; }
+    Segments {
+        label: "Quality";
+        options: ["Auto", "Lossless", "Balanced", "Saver"];
+        current <=> App.picture;
+        picked(i) => { App.set-picture(i); }
+    }
+    Note {
+        color: Theme.faint;
+        font-size: 12px;
+        text: App.picture == 0 ? "Adapts to your network as you go."
+            : App.picture == 1 ? "Every pixel exactly as the Pi drew it. Best on a cable or strong Wi-Fi."
+            : App.picture == 2 ? "Slightly softer photos and video, quicker to arrive."
+            : "For slow or metered connections.";
+    }
+    Button {
+        text: "Match the Pi to this window";
+        icon: Icons.monitor;
+        enabled: App.can-resize && !App.view-only;
+        clicked => { App.fit-remote(root.room-width, root.room-height); }
+    }
+    Toggle { title: "Look, don't touch"; detail: "Your mouse and keyboard stay out of the session."; checked <=> App.view-only; toggled(on) => { App.set-view-only(on); } }
+    Toggle { title: "Show connection speed"; checked <=> App.show-stats; toggled => { App.settings-changed(); } }
+    Rectangle { vertical-stretch: 1; }
+}
+
+component KeyButton inherits Button {
+    in property <string> keys;
+    horizontal-stretch: 1;
+    enabled: !App.view-only;
+    clicked => { App.send-keys(root.keys); }
+}
+
+component KeysPanel inherits PanelCard {
+    title: "Keys";
+    Caption { text: "Send to the Pi"; }
+    HorizontalLayout { spacing: 8px; KeyButton { text: "Ctrl Alt Del"; keys: "ctrl+alt+delete"; } KeyButton { text: "Ctrl Alt T"; keys: "ctrl+alt+t"; } }
+    HorizontalLayout { spacing: 8px; KeyButton { text: "Menu"; keys: "super"; } KeyButton { text: "Alt Tab"; keys: "alt+tab"; } KeyButton { text: "Alt F4"; keys: "alt+f4"; } }
+    HorizontalLayout { spacing: 8px; KeyButton { text: "Esc"; keys: "escape"; } KeyButton { text: "F8"; keys: "f8"; } KeyButton { text: "PrtSc"; keys: "print"; } }
+    Button { text: "Type out the clipboard"; icon: Icons.clipboard; enabled: !App.view-only; clicked => { App.type-clipboard(); } }
+    Note { color: Theme.faint; font-size: 12px; text: "Types it key by key, for password boxes and consoles that refuse a paste."; }
+    Toggle { title: "Send Windows shortcuts to the Pi"; detail: "Press F8 to come back to D-VNC."; checked <=> App.grab-keys; toggled => { App.settings-changed(); } }
+    Rectangle { vertical-stretch: 1; }
+}
+
+component Gauge inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> reading;
+    in property <float> level;
+    in property <bool> hot;
+    spacing: 13px;
+    VerticalLayout { alignment: center; Icon { source: root.icon; } }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 7px;
+        HorizontalLayout {
+            Text { text: root.title; color: Theme.soft; font-size: 13px; horizontal-stretch: 1; }
+            Text { text: root.reading; color: root.hot ? Theme.warn : Theme.text; font-size: 13px; font-weight: 600; }
+        }
+        Meter { value: root.level; fill: root.hot ? Theme.warn : Theme.accent; }
+    }
+}
+
+// A reading without a meter, lined up with the gauges.
+component Fact inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> reading;
+    Text { text: root.title; color: Theme.soft; font-size: 13px; horizontal-stretch: 1; }
+    Text { text: root.reading; color: Theme.text; font-size: 13px; font-weight: 600; }
+}
+
+component HealthPanel inherits PanelCard {
+    in property <length> room-height;
+    title: "Pi health and power";
+    if !App.vitals.ready: SshGate { vertical-stretch: 1; why: "Temperature, load and power are read over SSH. SSH must be on in the Pi's settings."; }
+    if App.vitals.ready: VerticalLayout {
+        spacing: 16px;
+        // Scrolls in a low window, so the power buttons are always in reach
+        ScrollView {
+            vertical-stretch: 1;
+            min-height: 60px;
+            preferred-height: readings.preferred-height;
+            content-width: self.visible-width;
+            content-height: readings.preferred-height;
+            readings := VerticalLayout {
+                    width: parent.visible-width;
+                padding-right: root.room-height < 640px ? 12px : 0px; // for the scroll bar
+                alignment: start;
+                spacing: 16px;
+                VerticalLayout {
+                    spacing: 3px;
+                    Text { text: App.vitals.model; color: Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+                    Text { text: App.vitals.os; color: Theme.faint; font-size: 12px; wrap: word-wrap; }
+                    Text { text: App.vitals.uptime; color: Theme.faint; font-size: 12px; }
+                }
+                if App.vitals.warning != "": Rectangle {
+                    border-radius: Theme.r;
+                    background: Theme.warn-wash;
+                    HorizontalLayout {
+                        padding: 11px;
+                        spacing: 10px;
+                        VerticalLayout { alignment: center; Icon { source: Icons.warning; colorize: Theme.warn; } }
+                        Text { text: App.vitals.warning; color: Theme.warn; font-size: 13px; wrap: word-wrap; vertical-alignment: center; }
+                    }
+                }
+                Gauge { icon: Icons.thermometer; title: "Temperature"; reading: App.vitals.temperature; level: App.vitals.heat; hot: App.vitals.hot; }
+                Gauge { icon: Icons.cpu; title: "Processor"; reading: App.vitals.cpu-text; level: App.vitals.cpu; hot: App.vitals.cpu > 0.9; }
+                Gauge { icon: Icons.memory; title: "Memory"; reading: App.vitals.memory-text; level: App.vitals.memory; hot: App.vitals.memory > 0.9; }
+                Gauge { icon: Icons.disk; title: "Storage"; reading: App.vitals.disk-text; level: App.vitals.disk; hot: App.vitals.disk > 0.9; }
+                if App.vitals.network: VerticalLayout {
+                    spacing: 9px;
+                    if App.vitals.wifi: Gauge { icon: Icons.wifi; title: "WiFi signal"; reading: App.vitals.signal-text; level: App.vitals.signal; hot: App.vitals.signal-weak; }
+                    HorizontalLayout {
+                        spacing: 13px;
+                        VerticalLayout { alignment: start; Icon { source: Icons.gauge; visible: !App.vitals.wifi; } }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 7px;
+                            Fact { title: App.vitals.wifi ? "WiFi link to router" : "Network cable"; reading: App.vitals.link; }
+                            Fact { title: "Pi is sending"; reading: App.vitals.sent; }
+                            Fact { title: "Pi is receiving"; reading: App.vitals.received; }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Button { text: "Restart"; icon: Icons.restart; horizontal-stretch: 1; clicked => { App.ask-power("restart"); } }
+            Button { text: "Shut down"; icon: Icons.power; kind: ButtonKind.danger; horizontal-stretch: 1; clicked => { App.ask-power("off"); } }
+        }
+    }
+}
+
+component FilesPanel inherits PanelCard {
+    title: "Files on the Pi";
+    FilesView { vertical-stretch: 1; }
+}
+
+component Commands inherits Rectangle {
+    property <int> at: 0;
+    TouchArea { clicked => { App.panel = Panel.none; } }
+    Rectangle {
+        y: 64px;
+        width: min(480px, root.width - 32px);
+        height: min(list.preferred-height, root.height - 90px);
+        background: Theme.surface;
+        border-radius: Theme.r-large - 2px;
+        border-width: 1px;
+        border-color: Theme.line;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+        TouchArea { }
+        list := VerticalLayout {
+            padding: 10px;
+            spacing: 2px;
+            keys := FocusScope {
+                capture-key-pressed(event) => {
+                    if (event.text == Key.DownArrow) { root.at = min(root.at + 1, App.commands.length - 1); return accept; }
+                    if (event.text == Key.F8) { App.run-command("f8"); return accept; }
+                    if (event.text == Key.UpArrow) { root.at = max(root.at - 1, 0); return accept; }
+                    return reject;
+                }
+                VerticalLayout {
+                    padding-bottom: 8px;
+                    find := Field {
+                        placeholder: "What would you like to do?";
+                        icon: Icons.command;
+                        init => { self.take-focus(); }
+                        edited(t) => { root.at = 0; App.filter-commands(t); }
+                        cancelled => { App.panel = Panel.none; }
+                        accepted => { if (root.at < App.commands.length) { App.run-command(App.commands[root.at].id); } }
+                    }
+                }
+            }
+            for row[i] in App.commands: Pressable {
+                height: 38px;
+                label: row.title;
+                border-radius: Theme.r;
+                background: i == root.at ? Theme.accent-wash : self.hovered ? Theme.hover : transparent;
+                clicked => { App.run-command(row.id); }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text { text: row.title; color: Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: row.keys; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+            if App.commands.length == 0: HorizontalLayout { padding: 12px; Note { text: "Nothing matches that."; } }
+        }
+    }
+}
+
+export component SessionPage inherits Rectangle {
+    background: #0b090c;
+    property <length> bar: App.fullscreen ? 0px : 50px;
+
+    canvas := Canvas {
+        y: root.bar;
+        width: parent.width;
+        height: parent.height - root.bar;
+    }
+
+    if App.show-stats && App.phase == Phase.live: Rectangle {
+        x: 14px;
+        y: parent.height - self.height - 14px;
+        width: numbers.preferred-width + 24px;
+        height: 28px;
+        border-radius: 14px;
+        background: #000000a8;
+        numbers := Text { text: App.stats; color: #f3eef1; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; horizontal-alignment: center; }
+    }
+
+    if App.view-only && App.phase == Phase.live: Rectangle {
+        y: root.bar + 12px;
+        width: looking.preferred-width + 28px;
+        height: 30px;
+        border-radius: 15px;
+        background: #000000a8;
+        looking := Text { text: "Looking only"; color: #f3eef1; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
+    }
+
+    if App.phase != Phase.live: Curtain { y: root.bar; height: parent.height - root.bar; }
+
+    if App.panel == Panel.view || App.panel == Panel.keys || App.panel == Panel.health || App.panel == Panel.files: Rectangle {
+        x: parent.width - self.width - 12px;
+        y: root.bar + (App.fullscreen ? 70px : 12px);
+        width: min(App.panel == Panel.files ? 460px : 350px, parent.width - 24px);
+        height: parent.height - self.y - 12px;
+        if App.panel == Panel.view: ViewPanel { height: min(parent.height, self.preferred-height); y: 0px; room-width: canvas.width; room-height: canvas.height; }
+        if App.panel == Panel.keys: KeysPanel { height: min(parent.height, self.preferred-height); y: 0px; }
+        if App.panel == Panel.health: HealthPanel { height: min(parent.height, max(self.preferred-height, 300px)); y: 0px; room-height: parent.height; }
+        if App.panel == Panel.files: FilesPanel { }
+    }
+
+    // In a window the bar has its own space, so it never covers the Pi's menu
+    if !App.fullscreen: Rectangle {
+        y: 0px;
+        height: 50px;
+        background: Theme.rail;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 6px;
+            VerticalLayout { alignment: center; Tool { icon: Icons.back; label: "Devices"; clicked => { App.go-home(); } } }
+            Identity { horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; ToolRow { } }
+        }
+    }
+
+    // In full screen it waits behind a small handle. The area that holds it open
+    // wraps the bar, reaches the screen's edge and never moves while it slides,
+    // so the pointer can't fall off it on the way to a button.
+    if App.fullscreen: island := TouchArea {
+        property <bool> out: true;
+        property <bool> held: self.has-hover || App.panel != Panel.none;
+        property <duration> linger: 2.2s;
+        changed held => {
+            if (self.held) {
+                self.out = true;
+                self.linger = 0.7s;
+            }
+        }
+        Timer { interval: island.linger; running: island.out && !island.held; triggered => { island.out = false; } }
+        y: 0px;
+        width: out ? inside.preferred-width + 24px : 140px;
+        height: out ? 70px : 7px;
+        bar := Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: island.out ? 10px : -self.height - 2px;
+            width: inside.preferred-width;
+            height: 52px;
+            border-radius: 16px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000080;
+            opacity: island.out ? 1 : 0;
+            animate y { duration: Theme.settle; easing: ease-out-quart; }
+            animate opacity { duration: Theme.quick; }
+            inside := HorizontalLayout {
+                padding: 8px;
+                padding-left: 18px;
+                spacing: 16px;
+                Identity { }
+                ToolRow { }
+            }
+        }
+        Rectangle {
+            y: 1px;
+            width: 64px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: #ffffffa0;
+            border-width: 1px;
+            border-color: #00000060;
+            visible: !island.out;
+        }
+    }
+
+    if App.panel == Panel.commands: Commands { }
+}

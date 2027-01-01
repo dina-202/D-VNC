@@ -1,0 +1,224 @@
+// Everything the interface shows and everything it can ask for.
+
+export struct DeviceCard {
+    id: string,
+    name: string,
+    address: string,
+    username: string,
+    preview: image,
+    has-preview: bool,
+    state: int, // 0 checking, 1 online, 2 no answer
+    status: string,
+    last-used: string,
+    connected: bool,
+    tunnel: bool,
+}
+
+export struct FoundRow { address: string, name: string, vnc: bool, ssh: bool, raspberry: bool, saved: bool }
+export struct VisitRow { name: string, when: string, length: string, problem: string }
+export struct FileRow { name: string, folder: bool, size: string, modified: string, selected: bool }
+export struct AgentPi { id: string, name: string, on: bool, free: bool }
+export struct AgentRow { code: string, name: string, since: string }
+export struct DeedRow { what: string, who: string, result: string, bad: bool }
+export struct CommandRow { id: string, title: string, keys: string }
+
+export struct DeviceForm {
+    id: string,
+    name: string,
+    address: string,
+    username: string,
+    ssh-user: string,
+    ssh-port: string,
+    tunnel: bool,
+    require-encryption: bool,
+    audio: bool,
+    has-login: bool,
+    error: string,
+}
+
+export struct Vitals {
+    ready: bool,
+    model: string,
+    os: string,
+    temperature: string,
+    heat: float,
+    hot: bool,
+    cpu: float,
+    cpu-text: string,
+    memory: float,
+    memory-text: string,
+    disk: float,
+    disk-text: string,
+    uptime: string,
+    warning: string,
+    network: bool,
+    wifi: bool,
+    signal: float,
+    signal-text: string,
+    signal-weak: bool,
+    link: string,
+    received: string,
+    sent: string,
+}
+
+export enum Page { devices, activity, agents, settings, session, files }
+export enum Phase { idle, connecting, live, waiting, failed }
+export enum Panel { none, view, keys, health, files, commands }
+export enum Dialog { none, device, sign-in, identity, confirm, prompt }
+
+export global App {
+    // The window is too narrow for the full navigation
+    in-out property <bool> compact;
+    in-out property <Page> page: Page.devices;
+    in-out property <Panel> panel: Panel.none;
+    in-out property <Dialog> dialog: Dialog.none;
+
+    // Devices
+    in property <[DeviceCard]> devices;
+    in property <[FoundRow]> found;
+    in property <bool> scanning;
+    in property <bool> scanned;
+    callback connect(string);
+    callback connect-address(string);
+    in-out property <string> address-error;
+    callback edit-device(string);
+    callback add-device(string, string);
+    callback save-device();
+    callback forget-login(string);
+    callback ask-remove-device(string);
+    callback scan();
+    callback refresh-devices();
+    callback open-files(string);
+    callback open-terminal(string);
+    in-out property <DeviceForm> form;
+
+    // Activity
+    in property <[VisitRow]> visits;
+    callback clear-visits();
+
+    // Agents
+    in-out property <bool> agents-on;
+    in property <[AgentPi]> agent-pis;
+    in property <[AgentRow]> agents;
+    in property <[DeedRow]> deeds;
+    in property <string> agent-prompt;
+    in property <string> agent-doing; // empty while no agent is at work
+    callback switch-agents(bool);
+    callback switch-agent-pi(string, bool);
+    callback switch-agent-free(string, bool);
+    callback copy-agent-prompt();
+    callback remove-agent(string, string);
+    callback clear-deeds();
+    callback stop-agents();
+
+    // Settings
+    in-out property <int> theme;
+    in-out property <bool> grab-keys;
+    in-out property <bool> share-clipboard;
+    in-out property <bool> reconnect;
+    in-out property <bool> hello;
+    in property <bool> hello-available;
+    in-out property <bool> previews;
+    in-out property <bool> show-stats;
+    in property <string> captures;
+    in property <string> version;
+    callback settings-changed();
+    callback choose-captures();
+    callback open-captures();
+    callback clear-previews();
+
+    // Session
+    in property <Phase> phase: Phase.idle;
+    in property <string> session-name;
+    in property <string> step;
+    in property <string> failure;
+    in property <string> failure-hint;
+    in property <string> failure-fix;
+    callback fix-failure();
+    in property <int> countdown;
+    in property <bool> secure;
+    in property <string> security;
+    in property <image> screen;
+    in property <length> screen-width;
+    in property <length> screen-height;
+    in property <bool> has-screen;
+    in-out property <int> zoom-mode; // 0 fit, 1 actual size, 2 custom
+    in-out property <float> zoom: 1;
+    in-out property <int> picture;
+    in-out property <bool> view-only;
+    in property <bool> can-resize;
+    in property <bool> fullscreen;
+    in property <bool> recording;
+    in property <string> recording-time;
+    in property <string> stats;
+    in property <[CommandRow]> commands;
+    callback pointer(length, length, int);
+    callback wheel(length, length, float, float);
+    // True while keys belong to the Pi
+    callback capture(bool);
+    callback panel-opened(Panel);
+    in property <int> frame;
+    callback screen-hover(bool);
+    callback disconnect();
+    callback retry();
+    callback set-picture(int);
+    callback set-view-only(bool);
+    callback fit-remote(length, length);
+    callback toggle-fullscreen();
+    callback screenshot();
+    callback toggle-recording();
+    callback send-keys(string);
+    callback type-clipboard();
+    callback filter-commands(string);
+    callback run-command(string);
+    callback go-home();
+
+    // SSH
+    in property <bool> ssh-busy;
+    in property <string> ssh-error;
+    in property <Vitals> vitals;
+    callback ssh-connect();
+    callback ask-power(string);
+    in property <string> files-path;
+    in property <[FileRow]> files;
+    in property <bool> files-busy;
+    in property <int> files-selected;
+    in property <string> transfer;
+    in property <float> transfer-progress;
+    callback files-open(string);
+    callback files-up();
+    callback files-refresh();
+    callback files-select(int, bool);
+    callback files-upload();
+    callback files-download();
+    callback files-new-folder();
+    callback files-rename();
+    callback files-delete();
+    callback files-cancel();
+
+    // Dialogs
+    in property <string> ask-title;
+    in property <string> ask-text;
+    in property <string> ask-detail;
+    in property <string> ask-action;
+    in property <string> ask-more; // a third answer, when there is one
+    callback answer-more();
+    in property <bool> ask-danger;
+    in property <bool> ask-alarm;
+    in-out property <string> ask-value;
+    in property <string> ask-error;
+    callback answer(bool);
+    in property <bool> sign-in-user;
+    in property <bool> sign-in-secure;
+    in-out property <string> sign-in-name;
+    in property <string> sign-in-error;
+    in-out property <bool> sign-in-remember: true;
+    callback sign-in(string, string, bool);
+
+    // Messages
+    in property <string> toast;
+    in property <bool> toast-bad;
+    in property <string> toast-action;
+    callback toast-clicked();
+    callback toast-closed();
+}

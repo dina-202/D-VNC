@@ -1,0 +1,136 @@
+import { Theme, Icons } from "theme.slint";
+import { Icon, Label, Note, Heading, Button, ButtonKind, Toggle, Tool } from "controls.slint";
+import { App } from "state.slint";
+import { PageFrame, Group } from "home.slint";
+
+export component AgentsPage inherits PageFrame {
+    HorizontalLayout { padding-bottom: 20px; Heading { text: "Agents"; font-size: 26px; } }
+    Group {
+        title: "Access";
+        Toggle {
+            title: "Let agents use D-VNC";
+            detail: "An AI agent on this computer, such as Claude Code, can then work on the Pis you choose while D-VNC is open. Your own mouse and screen stay free, and your passwords are never given to it.";
+            checked <=> App.agents-on;
+            toggled(on) => { App.switch-agents(on); }
+        }
+        for device in App.agent-pis: VerticalLayout {
+            Toggle {
+                title: device.name;
+                detail: !device.on ? "Agents can't see or reach this Pi." : device.free ? "Agents can do anything here without asking." : "Agents can look around. They ask you before they change something.";
+                enabled: App.agents-on;
+                checked: device.on;
+                toggled(on) => { App.switch-agent-pi(device.id, on); }
+            }
+            if device.on: HorizontalLayout {
+                padding-left: 24px;
+                Toggle {
+                    title: "Full trust on " + device.name;
+                    detail: "D-VNC stops asking. Agents can change and delete anything, also as root. Everything is still listed below.";
+                    enabled: App.agents-on;
+                    checked: device.free;
+                    toggled(on) => { App.switch-agent-free(device.id, on); }
+                }
+            }
+        }
+        if App.agent-pis.length == 0: Note { text: "Add a Pi under Devices first."; }
+    }
+    Group {
+        title: "Connect an agent";
+        VerticalLayout {
+            padding-top: 8px;
+            padding-bottom: 10px;
+            spacing: 12px;
+            Note { text: "Copy this and paste it to your agent. It sets itself up, and D-VNC asks you before it lets the agent in."; }
+            Rectangle {
+                border-radius: Theme.r;
+                background: Theme.raised;
+                height: 168px;
+                clip: true;
+                VerticalLayout {
+                    padding: 14px;
+                    alignment: start;
+                    Text { text: App.agent-prompt; color: Theme.soft; font-family: Theme.mono; font-size: 11px; wrap: word-wrap; }
+                }
+                Rectangle {
+                    y: parent.height - self.height;
+                    height: 56px;
+                    background: @linear-gradient(180deg, Theme.raised.with-alpha(0) 0%, Theme.raised 75%);
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    kind: ButtonKind.primary;
+                    text: "Copy prompt";
+                    icon: Icons.clipboard;
+                    enabled: App.agents-on;
+                    clicked => { App.copy-agent-prompt(); }
+                }
+            }
+        }
+    }
+    if App.agents.length > 0: Group {
+        title: "Connected agents";
+        for agent in App.agents: HorizontalLayout {
+            padding-top: 6px;
+            padding-bottom: 6px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: agent.name; color: Theme.text; font-size: 14px; overflow: elide; }
+                Text { text: agent.since; color: Theme.faint; font-size: 12px; }
+            }
+            Button { text: "Remove"; clicked => { App.remove-agent(agent.code, agent.name); } }
+        }
+    }
+    Group {
+        title: "What agents did";
+        if App.deeds.length == 0: Note { text: "Every command, click and screenshot is listed here, also the ones you refused. The list stays on this computer."; }
+        for deed[i] in App.deeds: VerticalLayout {
+            if i > 0: Rectangle { height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-top: 9px;
+                padding-bottom: 9px;
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: deed.what; color: Theme.text; font-size: 13px; font-family: Theme.mono; wrap: char-wrap; }
+                    Text { text: deed.who; color: Theme.faint; font-size: 12px; overflow: elide; }
+                }
+                Label { text: deed.result; color: deed.bad ? Theme.bad : Theme.soft; vertical-alignment: top; }
+            }
+        }
+        if App.deeds.length > 0: HorizontalLayout {
+            alignment: end;
+            Button { text: "Clear the list"; kind: ButtonKind.quiet; clicked => { App.clear-deeds(); } }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+// Shown on every page while an agent is at work.
+export component AgentPill inherits Rectangle {
+    width: inside.preferred-width;
+    height: 40px;
+    border-radius: 20px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.accent-text;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shadow;
+    accessible-role: text;
+    accessible-label: App.agent-doing;
+    TouchArea { }
+    inside := HorizontalLayout {
+        padding: 5px;
+        padding-left: 14px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { size: 17px; source: Icons.bot; colorize: Theme.accent-text; } }
+        Text { text: App.agent-doing; color: Theme.text; font-size: 13px; font-weight: 500; vertical-alignment: center; }
+        Button { height: 30px; border-radius: 15px; ring-radius: 15px; text: "Stop"; kind: ButtonKind.primary; clicked => { App.stop-agents(); } }
+    }
+}

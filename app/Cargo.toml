@@ -1,0 +1,89 @@
+[package]
+name = "dvnc"
+version = "2.3.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "A calm, fast viewer for your Raspberry Pi, built on TigerVNC"
+build = "build.rs"
+
+[lib]
+name = "dvnc"
+path = "src/lib.rs"
+
+[[bin]]
+name = "D-VNC"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+futures = "0.3"
+base64 = "0.22"
+glow = "0.16"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+libloading = "0.8"
+raw-window-handle = "0.6"
+rfd = "0.18"
+russh = { version = "0.67", default-features = false, features = ["ring", "flate2", "cipher-aes-gcm", "cipher-aes-ctr", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption"] }
+russh-sftp = "4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia-opengl", "raw-window-handle-06", "unstable-winit-030"] }
+socket2 = { version = "0.6", features = ["all"] }
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "fs", "sync", "time", "macros"] }
+windows-future = "0.3"
+zeroize = { version = "1", features = ["derive"] }
+
+[dependencies.windows]
+version = "0.62"
+features = [
+  "Foundation",
+  "Security_Credentials_UI",
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_MediaFoundation",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Security_Credentials",
+  "Win32_Security_Cryptography",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+  "Win32_System_Pipes",
+  "Win32_System_Power",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_System_WinRT",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+]
+
+[dev-dependencies]
+rand = "0.10"
+tokio = { version = "1", features = ["process"] }
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

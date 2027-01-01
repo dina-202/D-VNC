@@ -1,0 +1,89 @@
+// Colours, sizes and icons. Everything visual starts here.
+
+export global Theme {
+    in-out property <bool> dark: true;
+    in property <bool> motion: true;
+
+    out property <color> bg: dark ? #141115 : #f7f4f5;
+    out property <color> rail: dark ? #100d11 : #efeaed;
+    out property <color> surface: dark ? #1d191f : #ffffff;
+    out property <color> raised: dark ? #27222a : #f2edf0;
+    out property <color> hover: dark ? #312a34 : #e8e1e5;
+    out property <color> line: dark ? #342d37 : #e0d8dd;
+    out property <color> text: dark ? #f3eef1 : #231c22;
+    out property <color> soft: dark ? #b8adb6 : #5f545d;
+    out property <color> faint: dark ? #8d818b : #756a73;
+    out property <color> accent: dark ? #d6315e : #c9265a;
+    out property <color> accent-hover: dark ? #e34470 : #b41f4e;
+    out property <color> accent-text: dark ? #ff86a4 : #b11c4b;
+    out property <color> accent-wash: dark ? #3a1b27 : #fbe6ec;
+    out property <color> on-accent: #ffffff;
+    out property <color> good: dark ? #7cc98a : #2b7a47;
+    out property <color> warn: dark ? #ecb95a : #855400;
+    out property <color> bad: dark ? #ff8378 : #b3261e;
+    out property <color> bad-wash: dark ? #3b1d1c : #fbe7e5;
+    out property <color> warn-wash: dark ? #37290f : #fbf0d9;
+    out property <color> shadow: dark ? #00000090 : #3a1f2e30;
+    out property <color> scrim: dark ? #0a080bb8 : #2b1f2870;
+
+    out property <length> r-small: 6px;
+    out property <length> r: 9px;
+    out property <length> r-large: 16px;
+    out property <string> display: "Segoe UI Variable Display";
+    out property <string> mono: "Cascadia Mono";
+    out property <duration> quick: motion ? 120ms : 0ms;
+    out property <duration> settle: motion ? 240ms : 0ms;
+}
+
+export global Icons {
+    out property <image> activity: @image-url("icons/activity.svg");
+    out property <image> back: @image-url("icons/chevron-left.svg");
+    out property <image> bot: @image-url("icons/bot.svg");
+    out property <image> camera: @image-url("icons/camera.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> chevron: @image-url("icons/chevron-right.svg");
+    out property <image> clipboard: @image-url("icons/clipboard-type.svg");
+    out property <image> clock: @image-url("icons/clock.svg");
+    out property <image> close: @image-url("icons/x.svg");
+    out property <image> command: @image-url("icons/command.svg");
+    out property <image> cpu: @image-url("icons/cpu.svg");
+    out property <image> disk: @image-url("icons/hard-drive.svg");
+    out property <image> download: @image-url("icons/download.svg");
+    out property <image> edit: @image-url("icons/pencil.svg");
+    out property <image> eye: @image-url("icons/eye.svg");
+    out property <image> eye-off: @image-url("icons/eye-off.svg");
+    out property <image> file: @image-url("icons/file.svg");
+    out property <image> fingerprint: @image-url("icons/fingerprint.svg");
+    out property <image> folder: @image-url("icons/folder.svg");
+    out property <image> folder-plus: @image-url("icons/folder-plus.svg");
+    out property <image> wifi: @image-url("icons/wifi.svg");
+    out property <image> gauge: @image-url("icons/gauge.svg");
+    out property <image> history: @image-url("icons/history.svg");
+    out property <image> info: @image-url("icons/info.svg");
+    out property <image> keyboard: @image-url("icons/keyboard.svg");
+    out property <image> lock: @image-url("icons/lock.svg");
+    out property <image> lock-open: @image-url("icons/lock-open.svg");
+    out property <image> maximize: @image-url("icons/maximize.svg");
+    out property <image> memory: @image-url("icons/memory-stick.svg");
+    out property <image> minimize: @image-url("icons/minimize.svg");
+    out property <image> monitor: @image-url("icons/monitor.svg");
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> power: @image-url("icons/power.svg");
+    out property <image> radar: @image-url("icons/radar.svg");
+    out property <image> record: @image-url("icons/circle-dot.svg");
+    out property <image> refresh: @image-url("icons/refresh-cw.svg");
+    out property <image> restart: @image-url("icons/rotate-ccw.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> settings: @image-url("icons/settings.svg");
+    out property <image> shield: @image-url("icons/shield-check.svg");
+    out property <image> shield-alert: @image-url("icons/shield-alert.svg");
+    out property <image> sliders: @image-url("icons/sliders-horizontal.svg");
+    out property <image> stop: @image-url("icons/square.svg");
+    out property <image> terminal: @image-url("icons/terminal.svg");
+    out property <image> thermometer: @image-url("icons/thermometer.svg");
+    out property <image> trash: @image-url("icons/trash-2.svg");
+    out property <image> unplug: @image-url("icons/unplug.svg");
+    out property <image> up: @image-url("icons/arrow-up.svg");
+    out property <image> upload: @image-url("icons/upload.svg");
+    out property <image> warning: @image-url("icons/triangle-alert.svg");
+}

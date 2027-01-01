@@ -1,0 +1,249 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Icon, Note, Heading, Button, ButtonKind, Tool, Field, Toggle, Sheet, Pressable } from "controls.slint";
+import { App, Dialog } from "state.slint";
+
+component Actions inherits HorizontalLayout {
+    padding-top: 24px;
+    spacing: 10px;
+    vertical-stretch: 0;
+}
+
+export component DeviceDialog inherits Sheet {
+    property <bool> more: false;
+    title: App.form.id == "" ? "Add a device" : "Edit device";
+    card-width: 470px;
+    dismissed => { App.dialog = Dialog.none; }
+    HorizontalLayout {
+        padding-bottom: 18px;
+        Heading { text: root.title; horizontal-stretch: 1; vertical-alignment: center; }
+        Tool { icon: Icons.close; label: "Close"; tip: ""; clicked => { root.dismissed(); } }
+    }
+    VerticalLayout {
+        spacing: 15px;
+        address := Field {
+            label: "Address";
+            placeholder: "raspberrypi.local or 192.168.1.20";
+            text <=> App.form.address;
+            error: App.form.error;
+            accepted => { App.save-device(); }
+            cancelled => { root.dismissed(); }
+            init => { if (App.form.address == "") { self.take-focus(); } }
+        }
+        Field {
+            label: "Name";
+            placeholder: "Living room Pi";
+            text <=> App.form.name;
+            accepted => { App.save-device(); }
+            cancelled => { root.dismissed(); }
+        }
+        Field {
+            label: "User name on the Pi";
+            placeholder: "pi";
+            text <=> App.form.username;
+            accepted => { App.save-device(); }
+            cancelled => { root.dismissed(); }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                kind: ButtonKind.quiet;
+                text: root.more ? "Fewer options" : "More options";
+                clicked => { root.more = !root.more; }
+            }
+        }
+        if root.more: VerticalLayout {
+            spacing: 6px;
+            Toggle {
+                title: "Send the screen through SSH";
+                detail: "Everything goes through one encrypted door, and the Pi's VNC port can stay closed.";
+                checked <=> App.form.tunnel;
+            }
+            Toggle {
+                title: "Only connect if it is secure";
+                detail: "Refuse servers that can't encrypt and prove who they are.";
+                checked <=> App.form.require-encryption;
+            }
+            Toggle { title: "Play the Pi's sound here"; detail: "Works when the VNC server supports sound."; checked <=> App.form.audio; }
+            HorizontalLayout {
+                padding-top: 6px;
+                spacing: 12px;
+                Field { horizontal-stretch: 2; label: "SSH user name"; placeholder: App.form.username != "" ? App.form.username : "Same as above"; text <=> App.form.ssh-user; }
+                Field { horizontal-stretch: 1; label: "SSH port"; digits: true; text <=> App.form.ssh-port; }
+            }
+        }
+    }
+    Actions {
+        if App.form.id != "": Tool { tip-above: true; icon: Icons.trash; label: "Remove device"; ink: Theme.bad; clicked => { App.ask-remove-device(App.form.id); } }
+        if App.form.has-login: Button { kind: ButtonKind.quiet; text: "Forget password"; clicked => { App.forget-login(App.form.id); } }
+        Rectangle { horizontal-stretch: 1; }
+        Button { text: "Cancel"; clicked => { root.dismissed(); } }
+        Button { kind: ButtonKind.primary; text: "Save"; clicked => { App.save-device(); } }
+    }
+}
+
+export component SignInDialog inherits Sheet {
+    title: App.ask-title;
+    dismissed => { App.answer(false); }
+    property <string> password;
+    function submit() {
+        if (password != "" && (!App.sign-in-user || App.sign-in-name != "")) {
+            App.sign-in(App.sign-in-name, password, App.sign-in-remember);
+            password = "";
+        }
+    }
+    Heading { text: root.title; wrap: word-wrap; }
+    HorizontalLayout {
+        padding-top: 8px;
+        padding-bottom: 20px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: start;
+            Icon { size: 16px; source: App.sign-in-secure ? Icons.lock : Icons.lock-open; colorize: App.sign-in-secure ? Theme.good : Theme.warn; }
+        }
+        Text {
+            text: App.ask-text;
+            color: App.sign-in-secure ? Theme.soft : Theme.warn;
+            font-size: 13px;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+    VerticalLayout {
+        spacing: 15px;
+        if App.sign-in-user: Field {
+            label: "User name";
+            placeholder: "pi";
+            text <=> App.sign-in-name;
+            init => { if (App.sign-in-name == "") { self.take-focus(); } }
+            accepted => { secret.take-focus(); }
+            cancelled => { root.dismissed(); }
+        }
+        secret := Field {
+            label: "Password";
+            secret: true;
+            text <=> root.password;
+            error: App.sign-in-error;
+            init => { if (!App.sign-in-user || App.sign-in-name != "") { self.take-focus(); } }
+            accepted => { root.submit(); }
+            cancelled => { root.dismissed(); }
+        }
+        Toggle { title: "Remember on this computer"; detail: "Kept in Windows Credential Manager."; checked <=> App.sign-in-remember; }
+    }
+    Actions {
+        Rectangle { horizontal-stretch: 1; }
+        Button { text: "Cancel"; clicked => { root.dismissed(); } }
+        Button { kind: ButtonKind.primary; text: "Sign in"; enabled: root.password != ""; clicked => { root.submit(); } }
+    }
+}
+
+// Identity checks and yes-or-no questions.
+export component AskDialog inherits Sheet {
+    in property <bool> identity;
+    title: App.ask-title;
+    card-width: identity ? 480px : 420px;
+    dismissed => { App.answer(false); }
+    HorizontalLayout {
+        alignment: start;
+        if root.identity || App.ask-alarm: VerticalLayout {
+            padding-bottom: 16px;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                background: App.ask-alarm ? Theme.bad-wash : Theme.accent-wash;
+                Icon { size: 23px; source: App.ask-alarm ? Icons.shield-alert : Icons.fingerprint; colorize: App.ask-alarm ? Theme.bad : Theme.accent-text; }
+            }
+        }
+    }
+    Heading { text: root.title; wrap: word-wrap; }
+    Rectangle { height: 10px; }
+    Note { text: App.ask-text; font-size: 14px; }
+    if App.ask-detail != "": VerticalLayout {
+        padding-top: 16px;
+        Rectangle {
+            border-radius: Theme.r;
+            background: Theme.raised;
+            height: min(words.preferred-height, 260px);
+            clip: true;
+            // Long ones scroll, so that nothing is ever cut off unseen
+            ScrollView {
+                content-width: self.visible-width;
+                content-height: words.preferred-height;
+                words := VerticalLayout {
+                    width: parent.visible-width;
+                    padding: 14px;
+                    Text { text: App.ask-detail; color: Theme.text; font-family: Theme.mono; font-size: 12px; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+    Actions {
+        Rectangle { horizontal-stretch: 1; }
+        Button { text: App.ask-more != "" ? "No" : "Cancel"; clicked => { App.answer(false); } }
+        if App.ask-more != "": Button { text: App.ask-more; clicked => { App.answer-more(); } }
+        Button {
+            kind: App.ask-danger ? ButtonKind.danger : ButtonKind.primary;
+            text: App.ask-action;
+            clicked => { App.answer(true); }
+        }
+    }
+}
+
+export component PromptDialog inherits Sheet {
+    title: App.ask-title;
+    dismissed => { App.answer(false); }
+    Heading { text: root.title; }
+    Rectangle { height: 18px; }
+    Field {
+        label: App.ask-text;
+        text <=> App.ask-value;
+        error: App.ask-error;
+        init => { self.take-focus(); }
+        accepted => { App.answer(true); }
+        cancelled => { root.dismissed(); }
+    }
+    Actions {
+        Rectangle { horizontal-stretch: 1; }
+        Button { text: "Cancel"; clicked => { App.answer(false); } }
+        Button { kind: ButtonKind.primary; text: App.ask-action; enabled: App.ask-value != ""; clicked => { App.answer(true); } }
+    }
+}
+
+export component Toast inherits Rectangle {
+    property <bool> shown: App.toast != "";
+    width: min(body.preferred-width, 620px);
+    height: body.preferred-height;
+    border-radius: Theme.r + 2px;
+    background: Theme.text;
+    opacity: shown ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Theme.settle; }
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: Theme.shadow;
+    accessible-role: text;
+    accessible-label: App.toast;
+    body := HorizontalLayout {
+        padding: 8px;
+        padding-left: 16px;
+        spacing: 12px;
+        Text { text: App.toast; color: Theme.bg; font-size: 13px; font-weight: 500; vertical-alignment: center; wrap: word-wrap; }
+        if App.toast-action != "": Pressable {
+            label: App.toast-action;
+            width: act.preferred-width + 24px;
+            height: 30px;
+            border-radius: Theme.r-small;
+            background: Theme.accent;
+            clicked => { App.toast-clicked(); }
+            act := Text { text: App.toast-action; color: Theme.on-accent; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
+        }
+        Pressable {
+            label: "Dismiss";
+            width: 28px;
+            height: 30px;
+            clicked => { App.toast-closed(); }
+            Icon { size: 15px; source: Icons.close; colorize: Theme.bg; }
+        }
+    }
+}

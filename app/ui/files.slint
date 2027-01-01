@@ -1,0 +1,131 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Icon, Note, Heading, Button, ButtonKind, Tool, Pressable, Meter, Spinner } from "controls.slint";
+import { App, FileRow } from "state.slint";
+
+export component SshGate inherits VerticalLayout {
+    in property <string> why;
+    alignment: center;
+    spacing: 14px;
+    padding: 24px;
+    if App.ssh-busy: HorizontalLayout { alignment: center; Spinner { size: 26px; } }
+    if App.ssh-busy: Note { horizontal-alignment: center; text: "Opening a secure connection to the Pi…"; }
+    if !App.ssh-busy: Note {
+        horizontal-alignment: center;
+        color: App.ssh-error != "" ? Theme.bad : Theme.soft;
+        text: App.ssh-error != "" ? App.ssh-error : root.why;
+    }
+    if !App.ssh-busy: HorizontalLayout {
+        alignment: center;
+        Button {
+            kind: ButtonKind.primary;
+            text: App.ssh-error != "" ? "Try again" : "Connect";
+            clicked => { App.ssh-connect(); }
+        }
+    }
+}
+
+export component FilesView inherits VerticalLayout {
+    spacing: 10px;
+    if App.files-path == "": SshGate {
+        vertical-stretch: 1;
+        why: "Files travel over SSH, separately from the screen. SSH must be on in the Pi's settings.";
+    }
+    if App.files-path != "": HorizontalLayout {
+        spacing: 4px;
+        Tool { icon: Icons.up; label: "Up one folder"; enabled: App.files-path != "/"; clicked => { App.files-up(); } }
+        Text {
+            text: App.files-path;
+            color: Theme.text;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Tool { icon: Icons.folder-plus; label: "New folder"; clicked => { App.files-new-folder(); } }
+        Tool { icon: Icons.refresh; label: "Refresh"; clicked => { App.files-refresh(); } }
+    }
+    if App.files-path != "": Rectangle {
+        vertical-stretch: 1;
+        border-radius: Theme.r;
+        border-width: 1px;
+        border-color: Theme.line;
+        background: Theme.dark ? #00000030 : #ffffff;
+        clip: true;
+        if App.files.length == 0 && !App.files-busy: Note { text: "This folder is empty. Drop files here to copy them to the Pi."; horizontal-alignment: center; width: parent.width - 48px; }
+        ListView {
+            width: 100%;
+            height: 100%;
+            for row[i] in App.files: item := Pressable {
+                height: 42px;
+                label: row.name;
+                checkable: true;
+                checked: row.selected;
+                background: row.selected ? Theme.accent-wash : self.hovered ? Theme.hover : transparent;
+                clicked => { App.files-select(i, false); }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    property <bool> many;
+                    pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.many = e.modifiers.control; } }
+                    clicked => { App.files-select(i, self.many); }
+                    double-clicked => { if (row.folder) { App.files-open(row.name); } }
+                }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 14px;
+                    spacing: 11px;
+                    VerticalLayout {
+                        alignment: center;
+                        Icon { source: row.folder ? Icons.folder : Icons.file; colorize: row.folder ? Theme.accent-text : Theme.soft; }
+                    }
+                    Text { text: row.name; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: row.size; color: Theme.faint; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; }
+                }
+            }
+        }
+    }
+    if App.files-path != "" && App.transfer != "": Rectangle {
+        border-radius: Theme.r;
+        background: Theme.raised;
+        HorizontalLayout {
+            padding: 10px;
+            padding-left: 14px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                horizontal-stretch: 1;
+                Text { text: App.transfer; color: Theme.text; font-size: 12px; overflow: elide; }
+                Meter { value: App.transfer-progress; }
+            }
+            Tool { icon: Icons.close; label: "Cancel"; tip: ""; clicked => { App.files-cancel(); } }
+        }
+    }
+    if App.files-path != "": HorizontalLayout {
+        spacing: 8px;
+        Button { kind: ButtonKind.primary; icon: Icons.upload; text: "Send to Pi"; enabled: App.transfer == ""; clicked => { App.files-upload(); } }
+        Button { icon: Icons.download; text: "Get"; enabled: App.files-selected > 0 && App.transfer == ""; clicked => { App.files-download(); } }
+        Rectangle { horizontal-stretch: 1; }
+        Tool { tip-above: true; icon: Icons.edit; label: "Rename"; enabled: App.files-selected == 1; clicked => { App.files-rename(); } }
+        Tool { tip-above: true; icon: Icons.trash; label: "Delete"; enabled: App.files-selected > 0; clicked => { App.files-delete(); } }
+    }
+}
+
+export component FilesPage inherits Rectangle {
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: min(920px, root.width);
+        VerticalLayout {
+            padding: 32px;
+            padding-top: 26px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 10px;
+                Tool { icon: Icons.back; label: "Devices"; clicked => { App.go-home(); } }
+                Heading { text: "Files on " + App.session-name; font-size: 26px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            }
+            FilesView { vertical-stretch: 1; }
+        }
+    }
+}
