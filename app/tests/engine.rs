@@ -82,6 +82,24 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// The pretend Pi's own keys, made the first time.
+fn keys() -> PathBuf {
+    let folder = root().join(".build/testkeys");
+    std::fs::create_dir_all(&folder).unwrap();
+    let openssl = |args: &str| {
+        let bin = tools::msys2().join("usr/bin/openssl.exe");
+        let done = Command::new(bin).args(args.split(' ')).current_dir(&folder).output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    };
+    if !folder.join("rsa.pem").exists() {
+        openssl("genrsa -traditional -out rsa.pem 2048");
+    }
+    if !folder.join("cert.pem").exists() {
+        openssl("req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=raspberrypi -keyout key.pem -out cert.pem");
+    }
+    folder
+}
+
 fn pi(types: &str) -> Pi {
     let build = root().join(".build/engine/engine");
     let tools = tools::msys2().join("ucrt64/bin");
@@ -91,7 +109,7 @@ fn pi(types: &str) -> Pi {
     let path = format!("{};{}", tools.display(), std::env::var("PATH").unwrap());
     let mut child = Command::new(build.join("dvnc_testserver.exe"))
         .args([&port.to_string(), types])
-        .arg(root().join(".build/testkeys"))
+        .arg(keys())
         .env("PATH", path)
         .stdout(Stdio::piped())
         .spawn()
