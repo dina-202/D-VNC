@@ -1,0 +1,14 @@
+name: Idea
+description: Suggest something new or better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could D-VNC help with it?

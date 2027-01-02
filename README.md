@@ -1,5 +1,9 @@
 # D-VNC
 
+[![Latest release](https://img.shields.io/github/v/release/dina-202/D-VNC)](https://github.com/dina-202/D-VNC/releases/latest)
+[![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+
 A Windows app to see and control your Raspberry Pi.
 
 ![D-VNC's list of Raspberry Pis, with a picture of each one's screen](docs/d-vnc.png)
@@ -99,6 +103,12 @@ What this does not do:
 - Passwords are never given to the agent, but the output of a command you allow is.
 - A program that runs as you on this computer can read the agent's settings, and the
   connection code in them.
+
+## Help and contributing
+
+Found a problem or have an idea? [Open an issue](https://github.com/dina-202/D-VNC/issues/new/choose).
+To change the code, see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems
+[privately](SECURITY.md). What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
