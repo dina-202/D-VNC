@@ -18,6 +18,19 @@ A Windows app to see and control your Raspberry Pi.
 
 It is made for Raspberry Pi OS. Other VNC servers may work, but aren't tested.
 
+## Download
+
+1. Get `D-VNC-…-windows-x64.zip` from the
+   [latest release](https://github.com/dina-202/D-VNC/releases/latest). It needs 64-bit Windows
+   10 or 11.
+2. Right-click it, choose **Extract All**, and keep the files together.
+3. Open `D-VNC.exe`. There is nothing to install.
+
+The program isn't signed, so Windows may say it protected your PC the first time. If you
+downloaded it from the page above, choose **More info**, then **Run anyway**.
+
+On the Pi, turn on VNC or SSH in Raspberry Pi Configuration, under Interfaces.
+
 ## Build it yourself
 
 You need Windows 10 or 11 (64-bit) and:

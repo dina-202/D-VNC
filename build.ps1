@@ -1,4 +1,6 @@
 # Builds the engine and the app, then puts a ready-to-run copy in the D-VNC folder.
+# With -Zip it also makes the zip for the download page.
+param([switch]$Zip)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $out = Join-Path $root 'D-VNC'
@@ -12,7 +14,7 @@ Push-Location "$root\app"
 try { cargo build --release --bin D-VNC } finally { Pop-Location }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-New-Item -ItemType Directory -Force "$out\engine", "$out\licences" | Out-Null
+New-Item -ItemType Directory -Force "$out\engine" | Out-Null
 python "$root\engine\bundle.py" $msys "$out\engine"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 python "$root\engine\bundle.py" $msys
@@ -23,18 +25,24 @@ Get-ChildItem $out -Filter 'D-VNC.old*.exe' | Remove-Item -ErrorAction SilentlyC
 if (Test-Path "$out\D-VNC.exe") { Rename-Item "$out\D-VNC.exe" "D-VNC.old-$(Get-Date -Format yyyyMMddHHmmss).exe" }
 Copy-Item "$root\.build\target\release\D-VNC.exe" $out
 Get-ChildItem $out -Filter 'D-VNC.old*.exe' | Remove-Item -ErrorAction SilentlyContinue
-Copy-Item "$root\third_party\tigervnc\LICENCE.TXT" "$out\licences\TigerVNC.txt"
-Copy-Item "$root\LICENSE" "$out\licences\D-VNC.txt"
-Copy-Item "$root\app\ui\icons\LICENSE" "$out\licences\Lucide icons.txt"
-# The licences of the MSYS2 libraries the engine uses
-$shared = "$msys\ucrt64\share\licenses"
-foreach ($name in 'brotli', 'libffi', 'libgcc', 'libstdc++', 'libwinpthread', 'gettext-runtime', 'libiconv',
-    'libjpeg-turbo', 'pixman', 'libtasn1', 'libunistring', 'zlib', 'zstd') {
-    if (Test-Path "$shared\$name") { Copy-Item -Recurse -Force "$shared\$name" "$out\licences\" }
-}
-@'
-The engine folder also holds GnuTLS, Nettle, GMP, libidn2 and p11-kit, unmodified builds from
-https://packages.msys2.org. GnuTLS, Nettle, GMP and libidn2 are under the GNU LGPL, p11-kit is
-under a BSD licence. Their source is linked from each package's page there.
-'@ | Set-Content -Encoding utf8 "$out\licences\Other libraries.txt"
+python "$root\engine\licences.py" $msys $out
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 "Ready: $out\D-VNC.exe"
+if ($Zip) {
+    # A copy to share, without leftovers from older builds
+    $version = (Select-String -Path "$root\app\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+    $share = "$root\.build\share"
+    Remove-Item -Recurse -Force $share -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force "$share\D-VNC\engine" | Out-Null
+    Copy-Item "$out\D-VNC.exe" "$share\D-VNC"
+    Copy-Item "$out\engine\*.dll" "$share\D-VNC\engine"
+    Copy-Item -Recurse "$out\licences" "$share\D-VNC"
+    # Microsoft's runtime, which many PCs don't have. These files may be shared with a program.
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+    $runtime = Get-Item "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Sort-Object { [version]$_.Parent.Parent.Name } | Select-Object -Last 1
+    Copy-Item "$runtime\msvcp140.dll", "$runtime\vcruntime140.dll", "$runtime\vcruntime140_1.dll" "$share\D-VNC"
+    "msvcp140.dll, vcruntime140.dll and vcruntime140_1.dll are Microsoft's Visual C++ runtime, unmodified. (c) Microsoft Corporation." |
+        Set-Content -Encoding utf8 "$share\D-VNC\licences\Microsoft runtime.txt"
+    Compress-Archive "$share\D-VNC" "$share\D-VNC-$version-windows-x64.zip"
+    "To share: $share\D-VNC-$version-windows-x64.zip"
+}
